@@ -14,8 +14,18 @@ import { motion } from 'framer-motion';
 import { useState } from 'react';
 import { Header } from '@/components/header';
 import Link from 'next/link';
+import { useDispatch, useSelector } from 'react-redux';
+import { AppDispatch, RootState } from '@/lib/store';
+import { registerRestaurant } from '@/lib/features/authApi';
+import { useRouter } from 'next/navigation';
+import { useToast } from '@/hooks/use-toast';
 
 export default function RegisterPage() {
+  const router = useRouter();
+  const dispatch = useDispatch<AppDispatch>();
+  const { toast } = useToast();
+  const { loading, error } = useSelector((state: RootState) => state.auth);
+
   const [formData, setFormData] = useState({
     restaurantName: '',
     ownerName: '',
@@ -28,8 +38,47 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Handle form submission here
-    console.log(formData);
+
+    // Validate passwords match
+    if (formData.password !== formData.confirmPassword) {
+      toast({
+        title: 'Registration failed',
+        description: 'Passwords do not match',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    try {
+      const result = await dispatch(registerRestaurant({
+        restaurantName: formData.restaurantName,
+        ownerName: formData.ownerName,
+        email: formData.email,
+        password: formData.password,
+        address: {
+          street: formData.address,
+          city: '', // You might want to add these fields to your form
+          state: '',
+          zipCode: '',
+          country: '',
+        },
+        phone: formData.phone,
+        cuisine: [], // You might want to add this field to your form
+      })).unwrap();
+
+      toast({
+        title: 'Registration successful',
+        description: `Welcome, ${formData.ownerName}!`,
+      });
+
+      router.push('/dashboard');
+    } catch (err: any) {
+      toast({
+        title: 'Registration failed',
+        description: err.message || 'Something went wrong',
+        variant: 'destructive',
+      });
+    }
   };
 
   return (
@@ -158,9 +207,18 @@ export default function RegisterPage() {
                 </div>
 
                 <div className="space-y-4">
-                  <Button type="submit" className="w-full">
-                    Register Restaurant
+                  <Button 
+                    type="submit" 
+                    className="w-full"
+                    disabled={loading}
+                  >
+                    {loading ? 'Registering...' : 'Register Restaurant'}
                   </Button>
+                  {error && (
+                    <p className="text-sm text-red-500 text-center">
+                      {error}
+                    </p>
+                  )}
                   <p className="text-center text-sm text-muted-foreground">
                     Already have an account?{' '}
                     <Link

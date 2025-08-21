@@ -1,63 +1,55 @@
-'use client';
+"use client";
 
-import { Button } from '@/components/ui/button';
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { motion } from 'framer-motion';
-import { useState } from 'react';
-import { Header } from '@/components/header';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useDispatch } from 'react-redux';
-import { setCredentials } from '@/lib/features/authSlice';
-import { findUserByEmail } from '@/lib/data/users';
-import { getDashboardRedirect } from '@/lib/auth';
-import { useToast } from '@/hooks/use-toast';
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { motion } from "framer-motion";
+import { useState } from "react";
+import { Header } from "@/components/header";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useDispatch, useSelector } from "react-redux";
+import { AppDispatch, RootState } from "@/lib/store";
+import { loginRestaurant } from "@/lib/features/authApi";
+import { useToast } from "@/hooks/use-toast";
+import { getDashboardRedirect } from "@/lib/auth";
 
 export default function LoginPage() {
   const router = useRouter();
-  const dispatch = useDispatch();
+  const dispatch = useDispatch<AppDispatch>();
   const { toast } = useToast();
+  const { loading, error } = useSelector((state: RootState) => state.auth);
+
   const [formData, setFormData] = useState({
-    email: '',
-    password: '',
+    email: "",
+    password: "",
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    const user = findUserByEmail(formData.email);
-    
-    if (user && user.password === formData.password) {
-      dispatch(setCredentials({
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          restaurantId: user.restaurantId,
-        },
-        token: 'dummy-jwt-token',
-      }));
+
+    try {
+      const result = await dispatch(loginRestaurant(formData)).unwrap();
+
 
       toast({
-        title: 'Login successful',
-        description: `Welcome back, ${user.name}!`,
+        title: "Login successful",
+        description: `Welcome back, ${result.user.ownerName}!`,
       });
 
-      router.push(getDashboardRedirect(user.role));
-    } else {
+      router.push(getDashboardRedirect(result.user.role));
+    } catch (err: any) {
       toast({
-        title: 'Login failed',
-        description: 'Invalid email or password',
-        variant: 'destructive',
+        title: "Login failed",
+        description: err.message || "Invalid email or password",
+        variant: "destructive",
       });
     }
   };
@@ -66,7 +58,7 @@ export default function LoginPage() {
     <div className="min-h-screen bg-background">
       <Header />
 
-      <main className="container pt-24 pb-16 px-8 mx-auto">
+      <main className="container pt-28 pb-16 px-8 mx-auto">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -121,11 +113,14 @@ export default function LoginPage() {
                 </div>
 
                 <div className="space-y-4">
-                  <Button type="submit" className="w-full">
-                    Login
+                  <Button type="submit" className="w-full" disabled={loading}>
+                    {loading ? "Logging in..." : "Login"}
                   </Button>
+                  {error && (
+                    <p className="text-sm text-red-500 text-center">{error}</p>
+                  )}
                   <p className="text-center text-sm text-muted-foreground">
-                    Don't have an account?{' '}
+                    Don't have an account?{" "}
                     <Link
                       href="/auth/register"
                       className="text-primary hover:underline"
@@ -138,7 +133,7 @@ export default function LoginPage() {
             </CardContent>
           </Card>
 
-          <div className="mt-8 space-y-4">
+          {/* <div className="mt-8 space-y-4">
             <h3 className="text-lg font-semibold text-center">Demo Accounts</h3>
             <div className="grid gap-2 text-sm text-muted-foreground">
               <p>Owner: owner@restaurant.com / owner123</p>
@@ -146,7 +141,7 @@ export default function LoginPage() {
               <p>Chef: chef@restaurant.com / chef123</p>
               <p>Waiter: waiter@restaurant.com / waiter123</p>
             </div>
-          </div>
+          </div> */}
         </motion.div>
       </main>
     </div>

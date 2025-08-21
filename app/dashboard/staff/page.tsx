@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { DashboardSidebar } from '@/components/dashboard-sidebar';
 import {
   Card,
@@ -37,59 +37,24 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ChevronLeft, ChevronRight, Search, UserPlus } from 'lucide-react';
-
-// Sample staff data
-const initialStaff = [
-  {
-    id: '1',
-    name: 'John Doe',
-    email: 'john@example.com',
-    role: 'Chef',
-    joinDate: '2024-01-15',
-  },
-  {
-    id: '2',
-    name: 'Jane Smith',
-    email: 'jane@example.com',
-    role: 'Waiter',
-    joinDate: '2024-02-01',
-  },
-  {
-    id: '3',
-    name: 'Mike Johnson',
-    email: 'mike@example.com',
-    role: 'Manager',
-    joinDate: '2023-12-10',
-  },
-  {
-    id: '4',
-    name: 'Sarah Wilson',
-    email: 'sarah@example.com',
-    role: 'Waiter',
-    joinDate: '2024-02-15',
-  },
-  {
-    id: '5',
-    name: 'David Brown',
-    email: 'david@example.com',
-    role: 'Chef',
-    joinDate: '2024-01-20',
-  },
-];
-
-const roles = ['Manager', 'Chef', 'Waiter'];
+import { useDispatch, useSelector } from 'react-redux';
+import { AppDispatch, RootState } from '@/lib/store';
+import { createStaff, fetchStaff, clearError } from '@/lib/features/staffSlice';
+import { useToast } from '@/hooks/use-toast';
 
 interface StaffMember {
-  id: string;
+  _id: string;
   name: string;
   email: string;
   role: string;
-  joinDate: string;
+  isActive: boolean;
+  createdAt: string;
 }
+
+const roles = ['manager', 'chef', 'waiter'];
 
 export default function StaffPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [staff, setStaff] = useState(initialStaff);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [newStaff, setNewStaff] = useState({
@@ -98,19 +63,43 @@ export default function StaffPage() {
     role: '',
   });
   const [dialogOpen, setDialogOpen] = useState(false);
+  
+  const dispatch = useDispatch<AppDispatch>();
+  const { toast } = useToast();
+  const { staff, loading, error } = useSelector((state: RootState) => state.staff);
 
-  const handleAddStaff = () => {
+  // Fetch staff on component mount
+  useEffect(() => {
+    dispatch(fetchStaff());
+  }, [dispatch]);
+
+  // Handle errors
+  useEffect(() => {
+    if (error) {
+      toast({
+        title: 'Error',
+        description: error,
+        variant: 'destructive',
+      });
+      dispatch(clearError());
+    }
+  }, [error, toast, dispatch]);
+
+  const handleAddStaff = async () => {
     if (newStaff.name && newStaff.email && newStaff.role) {
-      setStaff([
-        ...staff,
-        {
-          id: (staff.length + 1).toString(),
-          ...newStaff,
-          joinDate: new Date().toISOString().split('T')[0],
-        },
-      ]);
-      setNewStaff({ name: '', email: '', role: '' });
-      setDialogOpen(false);
+      try {
+        await dispatch(createStaff(newStaff)).unwrap();
+        toast({
+          title: 'Success',
+          description: 'Staff member added successfully',
+        });
+        setNewStaff({ name: '', email: '', role: '' });
+        setDialogOpen(false);
+        dispatch(fetchStaff()); // Refresh the staff list
+      } catch (err) {
+        // Error is handled by the error effect above
+        console.error('Failed to add staff member:', err);
+      }
     }
   };
 
@@ -123,6 +112,14 @@ export default function StaffPage() {
 
     return matchesSearch && matchesRole;
   });
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -184,7 +181,7 @@ export default function StaffPage() {
                           <SelectContent>
                             {roles.map((role) => (
                               <SelectItem key={role} value={role}>
-                                {role}
+                                {role.charAt(0).toUpperCase() + role.slice(1)}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -195,7 +192,9 @@ export default function StaffPage() {
                       <Button variant="outline" onClick={() => setDialogOpen(false)}>
                         Cancel
                       </Button>
-                      <Button onClick={handleAddStaff}>Add Staff</Button>
+                      <Button onClick={handleAddStaff} disabled={loading}>
+                        {loading ? 'Adding...' : 'Add Staff'}
+                      </Button>
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>
@@ -239,7 +238,7 @@ export default function StaffPage() {
                       <SelectItem value="all">All Roles</SelectItem>
                       {roles.map((role) => (
                         <SelectItem key={role} value={role}>
-                          {role}
+                          {role.charAt(0).toUpperCase() + role.slice(1)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -253,30 +252,52 @@ export default function StaffPage() {
                         <TableHead>Name</TableHead>
                         <TableHead>Email</TableHead>
                         <TableHead>Role</TableHead>
+                        <TableHead>Status</TableHead>
                         <TableHead>Join Date</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {filteredStaff.map((member) => (
-                        <TableRow key={member.id}>
-                          <TableCell className="font-medium">{member.name}</TableCell>
-                          <TableCell>{member.email}</TableCell>
-                          <TableCell>
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                                member.role === 'Manager'
-                                  ? 'bg-purple-100 text-purple-800'
-                                  : member.role === 'Chef'
-                                  ? 'bg-orange-100 text-orange-800'
-                                  : 'bg-blue-100 text-blue-800'
-                              }`}
-                            >
-                              {member.role}
-                            </span>
+                      {loading ? (
+                        <TableRow>
+                          <TableCell colSpan={5} className="text-center">
+                            Loading staff members...
                           </TableCell>
-                          <TableCell>{member.joinDate}</TableCell>
                         </TableRow>
-                      ))}
+                      ) : filteredStaff.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={5} className="text-center">
+                            No staff members found
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        filteredStaff.map((member) => (
+                          <TableRow key={member._id}>
+                            <TableCell className="font-medium">{member.name}</TableCell>
+                            <TableCell>{member.email}</TableCell>
+                            <TableCell>
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                                  member.role === 'manager'
+                                    ? 'bg-purple-100 text-purple-800'
+                                    : member.role === 'chef'
+                                    ? 'bg-orange-100 text-orange-800'
+                                    : 'bg-blue-100 text-blue-800'
+                                }`}
+                              >
+                                {member.role.charAt(0).toUpperCase() + member.role.slice(1)}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              {member.isActive ? (
+                                <span className="text-green-600">Active</span>
+                              ) : (
+                                <span className="text-red-600">Inactive</span>
+                              )}
+                            </TableCell>
+                            <TableCell>{formatDate(member.createdAt)}</TableCell>
+                          </TableRow>
+                        ))
+                      )}
                     </TableBody>
                   </Table>
                 </div>
